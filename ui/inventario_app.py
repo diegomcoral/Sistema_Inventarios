@@ -1,0 +1,148 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+
+class InventarioAppUI(tk.Tk):
+    """Ventana principal; usa el servicio, nunca SQLite directamente."""
+    def __init__(self, service):
+        super().__init__()
+        self.service = service
+        self.title("Sistema de Inventarios - Catastro Multipropósito")
+        self.geometry("1050x620")
+        ttk.Label(self, text="Sistema de Inventarios", font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=14, pady=(12,0))
+        ttk.Label(self, text="Crea elementos, registra empleados y controla el ciclo de los equipos.").pack(anchor="w", padx=14)
+        self.tabs=ttk.Notebook(self); self.tabs.pack(expand=True, fill="both", padx=14, pady=12)
+        self._crear_inventario(); self._crear_elemento(); self._crear_empleado(); self.cargar()
+
+    def _crear_inventario(self):
+        p=ttk.Frame(self.tabs,padding=10); self.tabs.add(p,text="Inventario")
+        top=ttk.Frame(p); top.pack(fill="x")
+        ttk.Label(top,text="Búsqueda general:").pack(side="left")
+        self.filtro=ttk.Entry(top,width=36); self.filtro.pack(side="left",padx=6); self.filtro.bind("<Return>",lambda e:self.cargar())
+        ttk.Button(top,text="Buscar",command=self.cargar).pack(side="left")
+        ttk.Button(top,text="Limpiar",command=lambda:(self.filtro.delete(0,"end"),self.cargar())).pack(side="left",padx=4)
+        cols=("tipo","codigo","nombre","ciclo","fisico","ubicacion_cantidad","empleado")
+        self.tabla=ttk.Treeview(p,columns=cols,show="headings",selectmode="browse")
+        labels=("Tipo","Código / serial","Nombre","Ciclo","Estado físico","Ubicación / cantidad","Empleado")
+        for c,l in zip(cols,labels): self.tabla.heading(c,text=l); self.tabla.column(c,width=140)
+        self.tabla.pack(expand=True,fill="both",pady=10)
+        actions=ttk.LabelFrame(p,text="Acciones sobre el elemento seleccionado",padding=8); actions.pack(fill="x")
+        for texto,accion in (("Editar",self.editar), ("Asignar equipo",self.asignar), ("Recibir en bodega",self.recibir), ("Devolver a proveedor",self.proveedor), ("Mover insumo",self.mover_insumo), ("Ver historial",self.historial)):
+            ttk.Button(actions,text=texto,command=accion).pack(side="left",padx=3)
+
+    def _crear_elemento(self):
+        p=ttk.Frame(self.tabs,padding=18); self.tabs.add(p,text="Crear elemento")
+        self.tipo=tk.StringVar(value="equipo")
+        ttk.Radiobutton(p,text="Equipo",variable=self.tipo,value="equipo",command=self._alternar).grid(row=0,column=0,sticky="w")
+        ttk.Radiobutton(p,text="Insumo consumible",variable=self.tipo,value="insumo",command=self._alternar).grid(row=0,column=1,sticky="w")
+        self.entradas={}
+        for r,n in enumerate(("Código / serial","Nombre","Ubicación","Cantidad inicial","Unidad de medida","Especificaciones"),1):
+            ttk.Label(p,text=n+":").grid(row=r,column=0,sticky="w",pady=5); e=ttk.Entry(p,width=55); e.grid(row=r,column=1,sticky="w",pady=5); self.entradas[n]=e
+        ttk.Button(p,text="Guardar elemento",command=self.guardar_item).grid(row=8,column=1,sticky="w",pady=12)
+        self._alternar()
+
+    def _crear_empleado(self):
+        p=ttk.Frame(self.tabs,padding=18); self.tabs.add(p,text="Registrar empleado")
+        self.emp={}
+        for r,n in enumerate(("Identificación","Nombre","Cargo")):
+            ttk.Label(p,text=n+":").grid(row=r,column=0,sticky="w",pady=6); e=ttk.Entry(p,width=45); e.grid(row=r,column=1,sticky="w",pady=6); self.emp[n]=e
+        self.activo=tk.BooleanVar(value=True); ttk.Checkbutton(p,text="Empleado activo",variable=self.activo).grid(row=3,column=1,sticky="w")
+        ttk.Button(p,text="Guardar empleado",command=self.guardar_empleado).grid(row=4,column=1,sticky="w",pady=12)
+
+    def _alternar(self):
+        equipo=self.tipo.get()=="equipo"
+        self.entradas["Ubicación"].configure(state="normal" if equipo else "disabled")
+        for n in ("Cantidad inicial","Unidad de medida"): self.entradas[n].configure(state="disabled" if equipo else "normal")
+
+    def guardar_item(self):
+        try:
+            d={"codigo":self.entradas["Código / serial"].get().strip(),"nombre":self.entradas["Nombre"].get().strip(),"especificaciones":{"detalle":self.entradas["Especificaciones"].get().strip()}}
+            if self.tipo.get()=="equipo": d["ubicacion"]=self.entradas["Ubicación"].get().strip()
+            else: d.update(cantidad=int(self.entradas["Cantidad inicial"].get() or 0),unidad_medida=self.entradas["Unidad de medida"].get().strip() or "unidad")
+            self.service.ingresar_item(self.tipo.get(),d)
+            for e in self.entradas.values(): e.delete(0,"end")
+            self.cargar(); self.tabs.select(0); messagebox.showinfo("Correcto","Elemento registrado.")
+        except (ValueError,TypeError) as e: self.error(e)
+
+    def guardar_empleado(self):
+        try:
+            self.service.registrar_empleado(self.emp["Identificación"].get().strip(),self.emp["Nombre"].get().strip(),self.emp["Cargo"].get().strip(),self.activo.get())
+            for e in self.emp.values(): e.delete(0,"end")
+            messagebox.showinfo("Correcto","Empleado registrado.")
+        except ValueError as e: self.error(e)
+
+    def cargar(self):
+        if not hasattr(self,"tabla"): return
+        self.tabla.delete(*self.tabla.get_children())
+        for x in self.service.consultar_general(self.filtro.get().strip()):
+            eq=hasattr(x,"estado_ciclo_nombre")
+            self.tabla.insert("","end",iid=x.id,values=(type(x).__name__,x.codigo,x.nombre,x.estado_ciclo_nombre if eq else "Consumible",x.estado_fisico,x.ubicacion if eq else f"{x.cantidad} {x.unidad_medida}",x.empleado_asignado_id or "" if eq else ""))
+
+    def seleccionado(self,equipo=False):
+        s=self.tabla.selection()
+        if not s: raise ValueError("Selecciona un elemento en la tabla.")
+        item=self.service.obtener_item(s[0])
+        if equipo and not hasattr(item,"estado_ciclo_nombre"): raise ValueError("Esta acción es solo para equipos.")
+        return item
+    def ventana(self,titulo):
+        w=tk.Toplevel(self); w.title(titulo); w.transient(self); w.grab_set(); return w
+    def campo(self,w,n,r,valor=""):
+        ttk.Label(w,text=n+":").grid(row=r,column=0,padx=8,pady=7,sticky="w"); e=ttk.Entry(w,width=42); e.insert(0,valor); e.grid(row=r,column=1,padx=8,pady=7); return e
+
+    def editar(self):
+        try:
+            x=self.seleccionado(); w=self.ventana("Editar información")
+            nombre=self.campo(w,"Nombre",0,x.nombre); fisico=self.campo(w,"Estado físico",1,x.estado_fisico); obs=self.campo(w,"Observación",2,x.observacion)
+            def guardar():
+                try: self.service.editar_item(x.id,{"nombre":nombre.get(),"estado_fisico":fisico.get(),"observacion":obs.get()}); w.destroy(); self.cargar()
+                except ValueError as e:self.error(e)
+            ttk.Button(w,text="Guardar",command=guardar).grid(row=3,column=1,pady=8,sticky="w")
+        except ValueError as e:self.error(e)
+
+    def asignar(self):
+        try:
+            x=self.seleccionado(True); w=self.ventana("Asignar equipo")
+            empleado=self.campo(w,"Identificación del empleado",0); obs=self.campo(w,"Observación",1)
+            def guardar():
+                try:self.service.asignar_equipo(x.id,empleado.get().strip(),obs.get());w.destroy();self.cargar()
+                except ValueError as e:self.error(e)
+            ttk.Button(w,text="Asignar",command=guardar).grid(row=2,column=1,pady=8,sticky="w")
+        except ValueError as e:self.error(e)
+
+    def recibir(self): self.operar_equipo("Recibir en bodega",True)
+    def proveedor(self): self.operar_equipo("Devolver a proveedor",False)
+    def operar_equipo(self,titulo,bodega):
+        try:
+            x=self.seleccionado(True);w=self.ventana(titulo); fisico=self.campo(w,"Estado físico",0,x.estado_fisico);obs=self.campo(w,"Observación",1)
+            def guardar():
+                try:
+                    (self.service.devolver_a_bodega(x.id,fisico.get(),obs.get()) if bodega else self.service.devolver_a_proveedor(x.id,obs.get()))
+                    w.destroy();self.cargar()
+                except ValueError as e:self.error(e)
+            ttk.Button(w,text="Confirmar",command=guardar).grid(row=2,column=1,pady=8,sticky="w")
+        except ValueError as e:self.error(e)
+
+    def mover_insumo(self):
+        try:
+            x=self.seleccionado()
+            if hasattr(x,"estado_ciclo_nombre"): raise ValueError("Esta acción es solo para insumos.")
+            w=self.ventana("Entrada o salida de insumo"); tipo=tk.StringVar(value="entrada")
+            ttk.Radiobutton(w,text="Entrada",variable=tipo,value="entrada").grid(row=0,column=1,sticky="w");ttk.Radiobutton(w,text="Salida",variable=tipo,value="salida").grid(row=0,column=2,sticky="w")
+            cant=self.campo(w,"Cantidad",1);obs=self.campo(w,"Observación",2)
+            def guardar():
+                try:
+                    (self.service.registrar_ingreso_insumo(x.id,int(cant.get()),obs.get()) if tipo.get()=="entrada" else self.service.registrar_salida_insumo(x.id,int(cant.get()),obs.get()))
+                    w.destroy();self.cargar()
+                except ValueError as e:self.error(e)
+            ttk.Button(w,text="Registrar",command=guardar).grid(row=3,column=1,pady=8,sticky="w")
+        except ValueError as e:self.error(e)
+
+    def historial(self):
+        try:
+            h=self.service.obtener_historial(self.seleccionado().id);w=self.ventana("Historial de movimientos");w.geometry("720x300")
+            t=ttk.Treeview(w,columns=("fecha","evento","antes","después","observación"),show="headings")
+            for c in t["columns"]:t.heading(c,text=c.capitalize());t.column(c,width=140)
+            t.pack(expand=True,fill="both",padx=8,pady=8)
+            for m in h:t.insert("","end",values=(m.fecha_hora,m.tipo_evento,m.estado_anterior,m.estado_nuevo,m.observacion))
+        except ValueError as e:self.error(e)
+    def error(self,e): messagebox.showerror("Validación",str(e))
