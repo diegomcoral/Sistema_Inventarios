@@ -12,7 +12,7 @@ class InventarioAppUI(tk.Tk):
         ttk.Label(self, text="Sistema de Inventarios", font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=14, pady=(12,0))
         ttk.Label(self, text="Crea elementos, registra empleados y controla el ciclo de los equipos.").pack(anchor="w", padx=14)
         self.tabs=ttk.Notebook(self); self.tabs.pack(expand=True, fill="both", padx=14, pady=12)
-        self._crear_inventario(); self._crear_elemento(); self._crear_empleado(); self.cargar()
+        self._crear_inventario(); self._crear_elemento(); self._crear_empleado(); self.cargar(); self.cargar_empleados()
 
     def _crear_inventario(self):
         p=ttk.Frame(self.tabs,padding=10); self.tabs.add(p,text="Inventario")
@@ -21,9 +21,9 @@ class InventarioAppUI(tk.Tk):
         self.filtro=ttk.Entry(top,width=36); self.filtro.pack(side="left",padx=6); self.filtro.bind("<Return>",lambda e:self.cargar())
         ttk.Button(top,text="Buscar",command=self.cargar).pack(side="left")
         ttk.Button(top,text="Limpiar",command=lambda:(self.filtro.delete(0,"end"),self.cargar())).pack(side="left",padx=4)
-        cols=("tipo","codigo","nombre","ciclo","fisico","ubicacion_cantidad","empleado")
+        cols=("tipo","codigo","nombre","ciclo","fisico","ubicacion_cantidad","empleado","cargo")
         self.tabla=ttk.Treeview(p,columns=cols,show="headings",selectmode="browse")
-        labels=("Tipo","Código / serial","Nombre","Ciclo","Estado físico","Ubicación / cantidad","Empleado")
+        labels=("Tipo","Código / serial","Nombre","Ciclo","Estado físico","Ubicación / cantidad","Empleado","Cargo")
         for c,l in zip(cols,labels): self.tabla.heading(c,text=l); self.tabla.column(c,width=140)
         self.tabla.pack(expand=True,fill="both",pady=10)
         actions=ttk.LabelFrame(p,text="Acciones sobre el elemento seleccionado",padding=8); actions.pack(fill="x")
@@ -44,10 +44,23 @@ class InventarioAppUI(tk.Tk):
     def _crear_empleado(self):
         p=ttk.Frame(self.tabs,padding=18); self.tabs.add(p,text="Registrar empleado")
         self.emp={}
-        for r,n in enumerate(("Identificación","Nombre","Cargo")):
-            ttk.Label(p,text=n+":").grid(row=r,column=0,sticky="w",pady=6); e=ttk.Entry(p,width=45); e.grid(row=r,column=1,sticky="w",pady=6); self.emp[n]=e
-        self.activo=tk.BooleanVar(value=True); ttk.Checkbutton(p,text="Empleado activo",variable=self.activo).grid(row=3,column=1,sticky="w")
-        ttk.Button(p,text="Guardar empleado",command=self.guardar_empleado).grid(row=4,column=1,sticky="w",pady=12)
+        ttk.Label(p,text="Identificación:").grid(row=0,column=0,sticky="w",pady=6)
+        solo_numeros=self.register(lambda valor: valor.isdigit() or valor == "")
+        e=ttk.Entry(p,width=45,validate="key",validatecommand=(solo_numeros,"%P"));e.grid(row=0,column=1,sticky="w",pady=6);self.emp["Identificación"]=e
+        ttk.Label(p,text="Solo números, sin puntos ni comas (5 a 10 dígitos).",foreground="#555555").grid(row=1,column=1,sticky="w")
+        ttk.Label(p,text="Nombre:").grid(row=2,column=0,sticky="w",pady=6)
+        solo_letras=self.register(lambda valor: all(c.isalpha() or c.isspace() for c in valor))
+        e=ttk.Entry(p,width=45,validate="key",validatecommand=(solo_letras,"%P"));e.grid(row=2,column=1,sticky="w",pady=6);self.emp["Nombre"]=e
+        ttk.Label(p,text="Cargo:").grid(row=3,column=0,sticky="w",pady=6)
+        cargos=("Auxiliar","Analista I","Analista II","Profesional I","Profesional II","Gestor I","Gestor II","Lider I","Lider II")
+        e=ttk.Combobox(p,values=cargos,state="readonly",width=42);e.grid(row=3,column=1,sticky="w",pady=6);self.emp["Cargo"]=e
+        self.activo=tk.BooleanVar(value=True); ttk.Checkbutton(p,text="Empleado activo",variable=self.activo).grid(row=4,column=1,sticky="w")
+        ttk.Button(p,text="Guardar empleado",command=self.guardar_empleado).grid(row=5,column=1,sticky="w",pady=12)
+        cuadro=ttk.LabelFrame(p,text="Empleados registrados",padding=8);cuadro.grid(row=0,column=2,rowspan=7,padx=(35,0),sticky="nsew")
+        self.tabla_empleados=ttk.Treeview(cuadro,columns=("id","nombre","cargo","estado"),show="headings",height=12)
+        for c,t in zip(self.tabla_empleados["columns"],("Identificación","Nombre","Cargo","Estado")):
+            self.tabla_empleados.heading(c,text=t);self.tabla_empleados.column(c,width=125)
+        self.tabla_empleados.pack(fill="both",expand=True)
 
     def _alternar(self):
         equipo=self.tipo.get()=="equipo"
@@ -68,7 +81,7 @@ class InventarioAppUI(tk.Tk):
         try:
             self.service.registrar_empleado(self.emp["Identificación"].get().strip(),self.emp["Nombre"].get().strip(),self.emp["Cargo"].get().strip(),self.activo.get())
             for e in self.emp.values(): e.delete(0,"end")
-            messagebox.showinfo("Correcto","Empleado registrado.")
+            self.cargar_empleados();messagebox.showinfo("Correcto","Empleado registrado.")
         except ValueError as e: self.error(e)
 
     def cargar(self):
@@ -76,7 +89,15 @@ class InventarioAppUI(tk.Tk):
         self.tabla.delete(*self.tabla.get_children())
         for x in self.service.consultar_general(self.filtro.get().strip()):
             eq=hasattr(x,"estado_ciclo_nombre")
-            self.tabla.insert("","end",iid=x.id,values=(type(x).__name__,x.codigo,x.nombre,x.estado_ciclo_nombre if eq else "Consumible",x.estado_fisico,x.ubicacion if eq else f"{x.cantidad} {x.unidad_medida}",x.empleado_asignado_id or "" if eq else ""))
+            empleado,cargo=self.service.datos_empleado(x.empleado_asignado_id) if eq and x.empleado_asignado_id else ("","")
+            self.tabla.insert("","end",iid=x.id,values=(type(x).__name__,x.codigo,x.nombre,x.estado_ciclo_nombre if eq else "Consumible",x.estado_fisico,x.ubicacion if eq else f"{x.cantidad} {x.unidad_medida}",empleado,cargo))
+
+    def cargar_empleados(self):
+        if not hasattr(self,"tabla_empleados"): return
+        self.tabla_empleados.delete(*self.tabla_empleados.get_children())
+        for empleado in self.service.listar_empleados():
+            estado="Activo" if empleado.activo else "Inactivo"
+            self.tabla_empleados.insert("","end",values=(empleado.id,empleado.nombre,empleado.cargo,estado))
 
     def seleccionado(self,equipo=False):
         s=self.tabla.selection()
@@ -94,7 +115,7 @@ class InventarioAppUI(tk.Tk):
             x=self.seleccionado(); w=self.ventana("Editar información")
             nombre=self.campo(w,"Nombre",0,x.nombre); fisico=self.combo_estado(w,1,x.estado_fisico); obs=self.campo(w,"Observación",2,x.observacion)
             ubicacion=self.campo(w,"Ubicación",3,getattr(x,"ubicacion","")) if hasattr(x,"ubicacion") else None
-            especificaciones=self.campo(w,"Especificaciones",4,str(x.especificaciones))
+            especificaciones=self.campo(w,"Especificaciones",4,x.especificaciones.get("detalle", ""))
             def guardar():
                 try:
                     datos={"nombre":nombre.get(),"estado_fisico":fisico.get(),"observacion":obs.get(),"especificaciones":{"detalle":especificaciones.get()}}

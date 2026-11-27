@@ -64,6 +64,9 @@ class SQLiteEmpleadoRepository(SQLiteBase):
     def listar_activos(self):
         with self._con() as c: filas=c.execute("SELECT * FROM empleados WHERE activo=1 ORDER BY nombre").fetchall()
         return [Empleado(r[0],r[1],r[2],bool(r[3])) for r in filas]
+    def listar(self):
+        with self._con() as c: filas=c.execute("SELECT * FROM empleados ORDER BY nombre").fetchall()
+        return [Empleado(r[0],r[1],r[2],bool(r[3])) for r in filas]
 
 class SQLiteMovimientoRepository(SQLiteBase):
     def registrar(self,m):

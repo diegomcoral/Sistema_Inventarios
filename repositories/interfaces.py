@@ -19,6 +19,8 @@ class EmpleadoRepository(ABC):
     def buscar_por_id(self, empleado_id): pass
     @abstractmethod
     def listar_activos(self): pass
+    @abstractmethod
+    def listar(self): pass
 
 class MovimientoRepository(ABC):
     @abstractmethod

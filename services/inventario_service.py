@@ -18,8 +18,12 @@ class InventarioService:
         return item
 
     def registrar_empleado(self, empleado_id, nombre, cargo, activo=True):
-        if not empleado_id or not nombre or not cargo:
-            raise ValueError("El empleado requiere identificación, nombre y cargo.")
+        cargos=("Auxiliar","Analista I","Analista II","Profesional I","Profesional II","Gestor I","Gestor II","Lider I","Lider II")
+        if not isinstance(empleado_id,str) or not empleado_id.isdigit() or not 5 <= len(empleado_id) <= 10:
+            raise ValueError("La identificación debe tener solo números, entre 5 y 10 dígitos.")
+        if not nombre or not all(c.isalpha() or c.isspace() for c in nombre):
+            raise ValueError("El nombre solo permite letras y espacios.")
+        if cargo not in cargos: raise ValueError("Selecciona un cargo válido de la lista.")
         empleado = Empleado(empleado_id, nombre, cargo, activo)
         self.emp_repo.guardar(empleado)
         return empleado
@@ -65,6 +69,10 @@ class InventarioService:
         return encontrados
     def obtener_item(self, item_id): return self._item(item_id)
     def listar_empleados_activos(self): return self.emp_repo.listar_activos()
+    def listar_empleados(self): return self.emp_repo.listar()
+    def datos_empleado(self, empleado_id):
+        empleado=self.emp_repo.buscar_por_id(empleado_id)
+        return (empleado.nombre, empleado.cargo) if empleado else ("", "")
     def obtener_historial(self,item_id): return self.mov_repo.obtener_historial(item_id)
     def _item(self,id):
         item=self.inv_repo.buscar_por_id(id)

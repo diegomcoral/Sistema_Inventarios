@@ -15,6 +15,7 @@ class EmpleadoRepositoryEnMemoria(EmpleadoRepository):
     def guardar(self, empleado): self.empleados[empleado.id] = empleado
     def buscar_por_id(self, empleado_id): return self.empleados.get(empleado_id)
     def listar_activos(self): return [e for e in self.empleados.values() if e.activo]
+    def listar(self): return list(self.empleados.values())
 
 class MovimientoRepositoryEnMemoria(MovimientoRepository):
     def __init__(self): self.movimientos = []

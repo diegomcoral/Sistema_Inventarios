@@ -60,6 +60,13 @@ class InventarioTests(unittest.TestCase):
         self.service.asignar_equipo(self.equipo.id,"e1")
         self.assertEqual([x.id for x in self.service.consultar_general("Ana")],[self.equipo.id])
 
+    def test_valida_identificacion_nombre_y_cargo_de_empleado(self):
+        with self.assertRaises(ValueError): self.service.registrar_empleado("12.345","Ana","Auxiliar")
+        with self.assertRaises(ValueError): self.service.registrar_empleado("12345","Ana2","Auxiliar")
+        with self.assertRaises(ValueError): self.service.registrar_empleado("12345","Ana","Director")
+        empleado=self.service.registrar_empleado("12345","Ana Maria","Analista I")
+        self.assertEqual(empleado.cargo,"Analista I")
+
     def test_registra_equipo_en_sqlite(self):
         with tempfile.TemporaryDirectory() as folder:
             db = os.path.join(folder, "inventario.db")
