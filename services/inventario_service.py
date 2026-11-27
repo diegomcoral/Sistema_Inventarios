@@ -12,6 +12,7 @@ class InventarioService:
     def ingresar_item(self, tipo, datos):
         if tipo not in self.factories: raise ValueError("Tipo de ítem no soportado.")
         item = self.factories[tipo].crear_item(datos)
+        self._validar_codigo_unico(item)
         self.inv_repo.guardar(item)
         self._mov(item, "INGRESO", "", getattr(item, "estado_ciclo_nombre", "Disponible"), item.observacion)
         return item
@@ -24,7 +25,11 @@ class InventarioService:
         return empleado
 
     def editar_item(self, item_id, datos):
-        item=self._item(item_id); item.editar_informacion(datos); self.inv_repo.actualizar(item); return item
+        item=self._item(item_id)
+        if isinstance(item, Equipo) and item.estado_ciclo_nombre == "Devuelto a proveedor":
+            raise ValueError("No se puede editar: el ciclo del equipo terminó.")
+        if "codigo" in datos: raise ValueError("El código/serial no se puede editar.")
+        item.editar_informacion(datos); self.inv_repo.actualizar(item); return item
 
     def asignar_equipo(self, equipo_id, empleado_id, observacion=""):
         equipo=self._equipo(equipo_id); emp=self.emp_repo.buscar_por_id(empleado_id)
@@ -43,11 +48,23 @@ class InventarioService:
         self._mov(equipo,"DEVUELTO_PROVEEDOR",anterior,equipo.estado_ciclo_nombre,observacion)
 
     def registrar_ingreso_insumo(self,item_id,cantidad,obs=""):
-        item=self._item(item_id); item.registrar_ingreso(cantidad,obs); self.inv_repo.actualizar(item); self._mov(item,"INGRESO_INSUMO","","",obs)
+        item=self._item(item_id); item.registrar_ingreso(cantidad,obs); self.inv_repo.actualizar(item); self._mov(item,"INGRESO_INSUMO","","",obs,cantidad=cantidad)
     def registrar_salida_insumo(self,item_id,cantidad,obs=""):
-        item=self._item(item_id); item.registrar_salida(cantidad,obs); self.inv_repo.actualizar(item); self._mov(item,"SALIDA_INSUMO","","",obs)
-    def consultar_general(self,filtro=""): return self.inv_repo.buscar_general(filtro) if filtro else self.inv_repo.listar()
+        item=self._item(item_id); item.registrar_salida(cantidad,obs); self.inv_repo.actualizar(item); self._mov(item,"SALIDA_INSUMO","","",obs,cantidad=-cantidad)
+    def consultar_general(self,filtro=""):
+        if not filtro: return self.inv_repo.listar()
+        texto=filtro.lower()
+        encontrados=[]
+        for item in self.inv_repo.listar():
+            empleado=""
+            if isinstance(item,Equipo) and item.empleado_asignado_id:
+                emp=self.emp_repo.buscar_por_id(item.empleado_asignado_id)
+                empleado=emp.nombre if emp else ""
+            campos=(item.codigo,item.nombre,item.fecha_ingreso,item.estado_fisico,item.observacion,str(item.especificaciones),getattr(item,"ubicacion",""),empleado)
+            if texto in " ".join(map(str,campos)).lower(): encontrados.append(item)
+        return encontrados
     def obtener_item(self, item_id): return self._item(item_id)
+    def listar_empleados_activos(self): return self.emp_repo.listar_activos()
     def obtener_historial(self,item_id): return self.mov_repo.obtener_historial(item_id)
     def _item(self,id):
         item=self.inv_repo.buscar_por_id(id)
@@ -57,5 +74,10 @@ class InventarioService:
         item=self._item(id)
         if not isinstance(item,Equipo): raise ValueError("El ítem indicado no es un equipo.")
         return item
-    def _mov(self,item,tipo,anterior,nuevo,obs,empleado_id=None):
-        self.mov_repo.registrar(MovimientoHistorial(item.id,tipo,anterior,nuevo,item.estado_fisico,obs,empleado_id))
+    def _validar_codigo_unico(self,item,excluir_id=None):
+        if isinstance(item,Equipo):
+            for otro in self.inv_repo.listar():
+                if otro.id != excluir_id and isinstance(otro,Equipo) and otro.codigo == item.codigo and otro.estado_ciclo_nombre != "Devuelto a proveedor":
+                    raise ValueError("El serial/código ya existe en un equipo activo.")
+    def _mov(self,item,tipo,anterior,nuevo,obs,empleado_id=None,cantidad=None):
+        self.mov_repo.registrar(MovimientoHistorial(item.id,tipo,anterior,nuevo,item.estado_fisico,obs,empleado_id,cantidad=cantidad))

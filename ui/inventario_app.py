@@ -92,19 +92,27 @@ class InventarioAppUI(tk.Tk):
     def editar(self):
         try:
             x=self.seleccionado(); w=self.ventana("Editar información")
-            nombre=self.campo(w,"Nombre",0,x.nombre); fisico=self.campo(w,"Estado físico",1,x.estado_fisico); obs=self.campo(w,"Observación",2,x.observacion)
+            nombre=self.campo(w,"Nombre",0,x.nombre); fisico=self.combo_estado(w,1,x.estado_fisico); obs=self.campo(w,"Observación",2,x.observacion)
+            ubicacion=self.campo(w,"Ubicación",3,getattr(x,"ubicacion","")) if hasattr(x,"ubicacion") else None
+            especificaciones=self.campo(w,"Especificaciones",4,str(x.especificaciones))
             def guardar():
-                try: self.service.editar_item(x.id,{"nombre":nombre.get(),"estado_fisico":fisico.get(),"observacion":obs.get()}); w.destroy(); self.cargar()
+                try:
+                    datos={"nombre":nombre.get(),"estado_fisico":fisico.get(),"observacion":obs.get(),"especificaciones":{"detalle":especificaciones.get()}}
+                    if ubicacion: datos["ubicacion"]=ubicacion.get()
+                    self.service.editar_item(x.id,datos); w.destroy(); self.cargar()
                 except ValueError as e:self.error(e)
-            ttk.Button(w,text="Guardar",command=guardar).grid(row=3,column=1,pady=8,sticky="w")
+            ttk.Button(w,text="Guardar",command=guardar).grid(row=5,column=1,pady=8,sticky="w")
         except ValueError as e:self.error(e)
 
     def asignar(self):
         try:
             x=self.seleccionado(True); w=self.ventana("Asignar equipo")
-            empleado=self.campo(w,"Identificación del empleado",0); obs=self.campo(w,"Observación",1)
+            opciones=[f"{e.id} - {e.nombre}" for e in self.service.listar_empleados_activos()]
+            ttk.Label(w,text="Empleado:").grid(row=0,column=0,padx=8,pady=7,sticky="w")
+            empleado=ttk.Combobox(w,values=opciones,state="readonly",width=39); empleado.grid(row=0,column=1,padx=8,pady=7)
+            obs=self.campo(w,"Observación",1)
             def guardar():
-                try:self.service.asignar_equipo(x.id,empleado.get().strip(),obs.get());w.destroy();self.cargar()
+                try:self.service.asignar_equipo(x.id,empleado.get().split(" - ")[0],obs.get());w.destroy();self.cargar()
                 except ValueError as e:self.error(e)
             ttk.Button(w,text="Asignar",command=guardar).grid(row=2,column=1,pady=8,sticky="w")
         except ValueError as e:self.error(e)
@@ -113,7 +121,7 @@ class InventarioAppUI(tk.Tk):
     def proveedor(self): self.operar_equipo("Devolver a proveedor",False)
     def operar_equipo(self,titulo,bodega):
         try:
-            x=self.seleccionado(True);w=self.ventana(titulo); fisico=self.campo(w,"Estado físico",0,x.estado_fisico);obs=self.campo(w,"Observación",1)
+            x=self.seleccionado(True);w=self.ventana(titulo); fisico=self.combo_estado(w,0,x.estado_fisico);obs=self.campo(w,"Observación",1)
             def guardar():
                 try:
                     (self.service.devolver_a_bodega(x.id,fisico.get(),obs.get()) if bodega else self.service.devolver_a_proveedor(x.id,obs.get()))
@@ -146,3 +154,6 @@ class InventarioAppUI(tk.Tk):
             for m in h:t.insert("","end",values=(m.fecha_hora,m.tipo_evento,m.estado_anterior,m.estado_nuevo,m.observacion))
         except ValueError as e:self.error(e)
     def error(self,e): messagebox.showerror("Validación",str(e))
+    def combo_estado(self,w,fila,valor):
+        ttk.Label(w,text="Estado físico:").grid(row=fila,column=0,padx=8,pady=7,sticky="w")
+        c=ttk.Combobox(w,values=("Bueno","Regular","Malo"),state="readonly",width=39);c.set(valor);c.grid(row=fila,column=1,padx=8,pady=7);return c

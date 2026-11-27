@@ -20,12 +20,11 @@ class EnBodegaState(EstadoCicloEquipo):
     def nombre(self): return "En Bodega"
 
     def asignar(self, equipo, empleado, observacion):
-        equipo.empleado_asignado_id = empleado.id
-        equipo.observacion = observacion
+        equipo._asignar_empleado(empleado.id, observacion)
         equipo._cambiar_estado(AsignadoState())
 
     def devolver_a_proveedor(self, equipo, observacion):
-        equipo.observacion = observacion
+        equipo._anotar(observacion)
         equipo._cambiar_estado(DevueltoProveedorState())
 
 
@@ -33,7 +32,7 @@ class AsignadoState(EstadoCicloEquipo):
     def nombre(self): return "Asignado"
 
     def devolver_a_bodega(self, equipo, estado_fisico, observacion):
-        equipo.empleado_asignado_id = None
+        equipo._liberar_empleado()
         equipo.actualizar_estado_fisico(estado_fisico, observacion)
         equipo._cambiar_estado(EnBodegaState())
 
