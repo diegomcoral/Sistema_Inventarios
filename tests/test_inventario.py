@@ -60,6 +60,41 @@ class InventarioTests(unittest.TestCase):
         self.service.asignar_equipo(self.equipo.id,"e1")
         self.assertEqual([x.id for x in self.service.consultar_general("Ana")],[self.equipo.id])
 
+    def test_busqueda_de_equipo_por_ciclo(self):
+        self.service.asignar_equipo(self.equipo.id,"e1")
+        self.assertEqual(
+            [x.id for x in self.service.consultar_general("Asignado")],
+            [self.equipo.id],
+        )
+
+    def test_empleado_puede_tener_cero_o_varios_equipos(self):
+        self.assertEqual(
+            [x.id for x in self.service.consultar_general("") if x.empleado_asignado_id == "e1"],
+            [],
+        )
+        segundo = self.service.ingresar_item(
+            "equipo", {"codigo": "SER-02", "nombre": "Nivel", "ubicacion": "Bodega"}
+        )
+        self.service.asignar_equipo(self.equipo.id, "e1")
+        self.service.asignar_equipo(segundo.id, "e1")
+        asignados = [
+            x for x in self.service.consultar_general("")
+            if x.empleado_asignado_id == "e1"
+        ]
+        self.assertEqual({x.id for x in asignados}, {self.equipo.id, segundo.id})
+
+    def test_no_inactiva_empleado_con_equipo_asignado(self):
+        self.service.asignar_equipo(self.equipo.id, "e1")
+        with self.assertRaisesRegex(ValueError, "tiene un equipo asignado"):
+            self.service.actualizar_empleado("e1", "Ana", "Auxiliar", False)
+
+    def test_inactiva_empleado_sin_equipo_asignado(self):
+        self.service.registrar_empleado("12345", "Elena", "Auxiliar")
+        empleado = self.service.actualizar_empleado(
+            "12345", "Elena", "Auxiliar", False
+        )
+        self.assertFalse(empleado.activo)
+
     def test_valida_identificacion_nombre_y_cargo_de_empleado(self):
         with self.assertRaises(ValueError): self.service.registrar_empleado("12.345","Ana","Auxiliar")
         with self.assertRaises(ValueError): self.service.registrar_empleado("12345","Ana2","Auxiliar")

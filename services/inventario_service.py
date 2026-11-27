@@ -28,6 +28,13 @@ class InventarioService:
         self.emp_repo.guardar(empleado)
         return empleado
 
+    def actualizar_empleado(self, empleado_id, nombre, cargo, activo):
+        actual=self.emp_repo.buscar_por_id(empleado_id)
+        if not actual: raise ValueError("Empleado no encontrado.")
+        if not activo and any(isinstance(x,Equipo) and x.empleado_asignado_id == empleado_id for x in self.inv_repo.listar()):
+            raise ValueError("No se puede inactivar: el empleado tiene un equipo asignado.")
+        return self.registrar_empleado(empleado_id,nombre,cargo,activo)
+
     def editar_item(self, item_id, datos):
         item=self._item(item_id)
         if isinstance(item, Equipo) and item.estado_ciclo_nombre == "Devuelto a proveedor":
@@ -64,12 +71,16 @@ class InventarioService:
             if isinstance(item,Equipo) and item.empleado_asignado_id:
                 emp=self.emp_repo.buscar_por_id(item.empleado_asignado_id)
                 empleado=emp.nombre if emp else ""
-            campos=(item.codigo,item.nombre,item.fecha_ingreso,item.estado_fisico,item.observacion,str(item.especificaciones),getattr(item,"ubicacion",""),empleado)
+            campos=(item.codigo,item.nombre,item.fecha_ingreso,item.estado_fisico,item.observacion,str(item.especificaciones),getattr(item,"ubicacion",""),getattr(item,"estado_ciclo_nombre",""),empleado)
             if texto in " ".join(map(str,campos)).lower(): encontrados.append(item)
         return encontrados
     def obtener_item(self, item_id): return self._item(item_id)
     def listar_empleados_activos(self): return self.emp_repo.listar_activos()
     def listar_empleados(self): return self.emp_repo.listar()
+    def obtener_empleado(self, empleado_id): return self.emp_repo.buscar_por_id(empleado_id)
+    def buscar_empleados(self, filtro=""):
+        texto=filtro.lower()
+        return [e for e in self.emp_repo.listar() if texto in f"{e.id} {e.nombre} {e.cargo} {'activo' if e.activo else 'inactivo'}".lower()]
     def datos_empleado(self, empleado_id):
         empleado=self.emp_repo.buscar_por_id(empleado_id)
         return (empleado.nombre, empleado.cargo) if empleado else ("", "")
