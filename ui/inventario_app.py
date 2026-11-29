@@ -108,6 +108,7 @@ class TablaEquipos(TablaGestionBase):
         return (
             equipo.codigo,
             equipo.nombre,
+            equipo.especificaciones.get("detalle", ""),
             equipo.estado_ciclo_nombre,
             equipo.estado_fisico,
             equipo.ubicacion,
@@ -128,6 +129,7 @@ class TablaConsumibles(TablaGestionBase):
         return (
             insumo.codigo,
             insumo.nombre,
+            insumo.especificaciones.get("detalle", ""),
             insumo.estado_fisico,
             insumo.cantidad,
             insumo.unidad_medida,
@@ -173,6 +175,7 @@ class InventarioAppUI(tk.Tk):
             (
                 ("codigo", "Código / serial", 140),
                 ("nombre", "Nombre", 140),
+                ("especificaciones", "Especificaciones", 220),
                 ("ciclo", "Ciclo", 150),
                 ("fisico", "Estado físico", 120),
                 ("ubicacion", "Ubicación", 140),
@@ -197,6 +200,7 @@ class InventarioAppUI(tk.Tk):
             (
                 ("codigo", "Código", 140),
                 ("nombre", "Nombre", 180),
+                ("especificaciones", "Especificaciones", 220),
                 ("fisico", "Estado físico", 130),
                 ("cantidad", "Cantidad", 100),
                 ("unidad", "Unidad de medida", 150),
